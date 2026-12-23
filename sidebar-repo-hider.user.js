@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub 首页仓库管理
 // @namespace    https://github.com/shenlijun/github-sidebar-repo-hider
-// @version      1.3.1
+// @version      1.3.2
 // @description  手动添加、自动展开、排列、隐藏和恢复 GitHub 首页侧栏中的仓库。
 // @match        https://github.com/*
 // @grant        GM_getValue
@@ -108,11 +108,11 @@
       const avatar = document.createElement('img');
       avatar.width = avatar.height = 16;
       avatar.alt = '';
-      avatar.style.cssText = 'flex:none;border-radius:50%;vertical-align:middle';
+      avatar.style.cssText = 'flex:none;margin-inline:0;border-radius:50%;vertical-align:middle';
       avatar.addEventListener('error', () => {
         const fallback = document.createElement('span');
         fallback.setAttribute('aria-hidden', 'true');
-        fallback.style.cssText = 'display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--bgColor-muted,#8883);font-size:11px';
+        fallback.style.cssText = 'display:inline-grid;place-items:center;flex:none;margin-inline:0;width:16px;height:16px;border-radius:50%;background:var(--bgColor-muted,#8883);font-size:11px';
         fallback.textContent = owner[0].toUpperCase();
         avatar.replaceWith(fallback);
       }, { once: true });
