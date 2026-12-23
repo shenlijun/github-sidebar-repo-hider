@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GitHub 首页仓库管理
 // @namespace    https://github.com/shenlijun/github-sidebar-repo-hider
-// @version      1.1.0
-// @description  手动排列、隐藏和恢复 GitHub 首页侧栏中的仓库。
+// @version      1.2.0
+// @description  自动展开、手动排列、隐藏和恢复 GitHub 首页侧栏中的仓库。
 // @match        https://github.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -16,6 +16,20 @@
   let pending = false;
   const style = document.createElement('style');
   style.textContent = '.srh-hidden {display:none!important} .srh-action {margin:2px 6px}';
+  const moreSelector = 'button[data-testid="dynamic-side-panel-items-show-more"], button[data-telemetry-action="global.nav.load_more"]';
+  style.textContent += 'react-partial[partial-name="dashboard-repositories"] li:has(> button[data-testid="dynamic-side-panel-items-show-more"]), react-partial[partial-name="dashboard-repositories"] button[data-testid="dynamic-side-panel-items-show-more"] {display:none!important}';
+  const requestedCount = new WeakMap();
+
+  function expandRepositories(panel) {
+    const more = panel.querySelector(moreSelector);
+    if (!more || more.disabled || more.getAttribute('aria-disabled') === 'true') return;
+    const count = panel.querySelectorAll('li > a[href], li a[data-hovercard-type="repository"]').length;
+    // Wait for new rows before requesting another page from the same control.
+    if (requestedCount.get(more) === count) return;
+    requestedCount.set(more, count);
+    more.click();
+  }
+
   const toolbar = document.createElement('div');
   const button = (label, action) => {
     const el = document.createElement('button');
@@ -114,6 +128,7 @@
       || document.querySelector('ul.js-dashboard-repos-list');
     if (!panel) return;
     if (!style.isConnected) document.head.append(style);
+    expandRepositories(panel);
     if (panel.previousElementSibling !== toolbar) panel.before(toolbar);
     const groups = new Map();
     const rank = new Map(GM_getValue(orderKey(), []).map((name, index) => [name, index]));
@@ -165,7 +180,7 @@
       render();
     });
   }
-  new MutationObserver(schedule).observe(document.documentElement, {subtree: true, childList: true});
+  new MutationObserver(schedule).observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled']});
   document.addEventListener('turbo:load', schedule);
   render();
 })();
