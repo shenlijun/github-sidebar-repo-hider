@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GitHub 首页仓库管理
 // @namespace    https://github.com/shenlijun/github-sidebar-repo-hider
-// @version      1.2.0
-// @description  自动展开、手动排列、隐藏和恢复 GitHub 首页侧栏中的仓库。
+// @version      1.3.0
+// @description  手动添加、自动展开、排列、隐藏和恢复 GitHub 首页侧栏中的仓库。
 // @match        https://github.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -23,7 +23,7 @@
   function expandRepositories(panel) {
     const more = panel.querySelector(moreSelector);
     if (!more || more.disabled || more.getAttribute('aria-disabled') === 'true') return;
-    const count = panel.querySelectorAll('li > a[href], li a[data-hovercard-type="repository"]').length;
+    const count = [...panel.querySelectorAll(links)].filter(link => !link.closest('[data-srh-custom]')).length;
     // Wait for new rows before requesting another page from the same control.
     if (requestedCount.get(more) === count) return;
     requestedCount.set(more, count);
@@ -49,7 +49,67 @@
     GM_setValue(storageKey(), []);
     render();
   });
-  toolbar.append(edit, reset);
+  function repoName(value) {
+    const path = value.trim().replace(/^https:\/\/github\.com\//i, '')
+      .replace(/[?#].*$/, '').replace(/\/$/, '');
+    if (!/^[a-z0-9][a-z0-9_-]*\/[\w.-]+$/i.test(path) || /\/\.{1,2}$/.test(path)) return '';
+    return path;
+  }
+  const customKey = () => storageKey().replace(/^hidden:/, 'custom:');
+  const customNames = () => GM_getValue(customKey(), []);
+  const add = button('添加仓库', () => {
+    const input = window.prompt('输入 所有者/仓库名 或 GitHub 仓库链接');
+    if (input === null) return;
+    const name = repoName(input);
+    if (!name) {
+      window.alert('请输入完整的 GitHub 仓库地址或 所有者/仓库名。');
+      return;
+    }
+    const id = name.toLowerCase();
+    const saved = customNames();
+    if (!saved.some(entry => entry.toLowerCase() === id)) GM_setValue(customKey(), [...saved, name]);
+    const invisible = hidden();
+    if (invisible.delete(id)) GM_setValue(storageKey(), [...invisible]);
+    render();
+  });
+  toolbar.append(edit, add, reset);
+
+  const links = 'li > a[href], li a[data-hovercard-type="repository"]';
+  const emptyList = document.createElement('ul');
+
+  function syncCustom(panel, saved) {
+    const missing = new Map(saved.map(name => [name.toLowerCase(), name]));
+    let list = panel.matches('ul') ? panel : null;
+    let sample;
+    for (const link of panel.querySelectorAll(links)) {
+      const row = link.closest('li');
+      if (row.hasAttribute('data-srh-custom') || link.origin !== location.origin) continue;
+      const name = repoName(link.href);
+      if (!name) continue;
+      missing.delete(name.toLowerCase());
+      list ??= row.parentElement;
+      sample ??= link;
+    }
+    list ??= emptyList;
+    if (list === emptyList && missing.size && emptyList.parentElement !== panel) panel.append(emptyList);
+    for (const row of panel.querySelectorAll('li[data-srh-custom]')) {
+      if (row.parentElement !== list || !missing.delete(row.dataset.srhCustom)) row.remove();
+    }
+    for (const [id, name] of missing) {
+      const row = document.createElement('li');
+      const link = document.createElement('a');
+      row.dataset.srhCustom = id;
+      if (sample) {
+        row.className = sample.closest('li').className;
+        link.className = sample.className;
+      }
+      link.href = '/' + name;
+      link.textContent = name;
+      row.append(link);
+      list.append(row);
+    }
+    if (emptyList.isConnected && !emptyList.childElementCount) emptyList.remove();
+  }
 
   let dragged = null;
   const orderKey = () => storageKey().replace(/^hidden:/, 'order:');
@@ -130,6 +190,10 @@
     if (!style.isConnected) document.head.append(style);
     expandRepositories(panel);
     if (panel.previousElementSibling !== toolbar) panel.before(toolbar);
+    add.hidden = !editing;
+    const saved = customNames();
+    syncCustom(panel, saved);
+    const custom = new Set(saved.map(name => name.toLowerCase()));
     const groups = new Map();
     const rank = new Map(GM_getValue(orderKey(), []).map((name, index) => [name, index]));
     const names = hidden();
@@ -148,6 +212,19 @@
       const sort = row.querySelector(':scope > .srh-sort');
       if (editing && !sort) row.append(sortControls(row));
       if (!editing) sort?.remove();
+      const controls = row.querySelector(':scope > .srh-sort');
+      if (controls) {
+        const remove = controls.querySelector('[data-srh-remove]');
+        if (custom.has(name) && !remove) {
+          const forget = button('移除', () => {
+            GM_setValue(customKey(), customNames().filter(entry => entry.toLowerCase() !== row.dataset.srhRepo));
+            render();
+          });
+          forget.dataset.srhRemove = '';
+          forget.title = '移除手动添加记录';
+          controls.append(forget);
+        } else if (!custom.has(name)) remove?.remove();
+      }
       row.classList.toggle('srh-hidden', names.has(name) && !editing);
       let action = row.querySelector(':scope > .srh-action');
       if (!editing) {
