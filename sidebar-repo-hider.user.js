@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub 首页仓库管理
 // @namespace    https://github.com/shenlijun/github-sidebar-repo-hider
-// @version      1.3.0
+// @version      1.3.1
 // @description  手动添加、自动展开、排列、隐藏和恢复 GitHub 首页侧栏中的仓库。
 // @match        https://github.com/*
 // @grant        GM_getValue
@@ -104,7 +104,25 @@
         link.className = sample.className;
       }
       link.href = '/' + name;
-      link.textContent = name;
+      const owner = name.split('/')[0];
+      const avatar = document.createElement('img');
+      avatar.width = avatar.height = 16;
+      avatar.alt = '';
+      avatar.style.cssText = 'flex:none;border-radius:50%;vertical-align:middle';
+      avatar.addEventListener('error', () => {
+        const fallback = document.createElement('span');
+        fallback.setAttribute('aria-hidden', 'true');
+        fallback.style.cssText = 'display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--bgColor-muted,#8883);font-size:11px';
+        fallback.textContent = owner[0].toUpperCase();
+        avatar.replaceWith(fallback);
+      }, { once: true });
+      avatar.src = 'https://avatars.githubusercontent.com/' + encodeURIComponent(owner) + '?s=32';
+      const label = document.createElement('span');
+      label.textContent = name;
+      link.style.display = 'flex';
+      link.style.alignItems = 'center';
+      link.style.gap = '8px';
+      link.append(avatar, label);
       row.append(link);
       list.append(row);
     }
