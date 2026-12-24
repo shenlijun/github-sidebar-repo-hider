@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub 首页仓库管理
 // @namespace    https://github.com/shenlijun/github-sidebar-repo-hider
-// @version      1.3.2
+// @version      1.4.0
 // @description  手动添加、自动展开、排列、隐藏和恢复 GitHub 首页侧栏中的仓库。
 // @match        https://github.com/*
 // @grant        GM_getValue
@@ -41,10 +41,24 @@
   };
   const storageKey = () => 'hidden:' + (document.querySelector('meta[name="user-login"]')?.content || 'local');
   const hidden = () => new Set(GM_getValue(storageKey(), []));
-  const edit = button('编辑', () => {
+  const edit = button('', () => {
     editing = !editing;
     render();
   });
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(svgNS, 'svg');
+  icon.setAttribute('viewBox', '0 0 16 16');
+  icon.setAttribute('width', '16');
+  icon.setAttribute('height', '16');
+  icon.setAttribute('fill', 'none');
+  icon.setAttribute('stroke', 'currentColor');
+  icon.setAttribute('stroke-width', '1.25');
+  icon.setAttribute('stroke-linecap', 'round');
+  icon.setAttribute('aria-hidden', 'true');
+  const lines = document.createElementNS(svgNS, 'path');
+  lines.setAttribute('d', 'M5.4 4a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0 M8 4h7 M5.4 12a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0 M8 12h7');
+  icon.append(lines);
+  edit.append(icon);
   const reset = button('全部恢复', () => {
     GM_setValue(storageKey(), []);
     render();
@@ -199,6 +213,7 @@
   function render() {
     if (!/^\/(?:dashboard\/?)?$/.test(location.pathname)) {
       editing = false;
+      edit.remove();
       toolbar.remove();
       return;
     }
@@ -208,6 +223,17 @@
     if (!style.isConnected) document.head.append(style);
     expandRepositories(panel);
     if (panel.previousElementSibling !== toolbar) panel.before(toolbar);
+    const search = panel.querySelector('button[data-testid="dynamic-side-panel-items-search-button"]');
+    if (search) {
+      edit.className = search.className;
+      for (const attr of ['data-component', 'data-size', 'data-variant', 'data-no-visuals']) {
+        if (search.hasAttribute(attr)) edit.setAttribute(attr, search.getAttribute(attr));
+      }
+      if (search.previousElementSibling !== edit) search.before(edit);
+    } else if (edit.parentElement !== toolbar) {
+      toolbar.prepend(edit);
+    }
+    toolbar.hidden = Boolean(search) && !editing;
     add.hidden = !editing;
     const saved = customNames();
     syncCustom(panel, saved);
@@ -216,7 +242,9 @@
     const rank = new Map(GM_getValue(orderKey(), []).map((name, index) => [name, index]));
     const names = hidden();
     const label = editing ? '完成' : '编辑';
-    if (edit.textContent !== label) edit.textContent = label;
+    edit.title = label;
+    edit.setAttribute('aria-label', label);
+    edit.setAttribute('aria-pressed', String(editing));
     reset.hidden = !editing || !names.size;
     for (const link of panel.querySelectorAll('li > a[href], li a[data-hovercard-type="repository"]')) {
       const url = new URL(link.href);
